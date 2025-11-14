@@ -6,8 +6,10 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Progress } from "@/components/ui/progress";
-import { Sun, Droplets, Wind, HeartPulse, Sprout } from 'lucide-react';
+import { Sun, Droplets, Wind, HeartPulse, Sprout, Play, Pause, FastForward } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+
 
 type GrowthStage = 'Seed' | 'Sprout' | 'Small Plant' | 'Mature Plant' | 'Dead';
 const GROWTH_STAGES: GrowthStage[] = ['Seed', 'Sprout', 'Small Plant', 'Mature Plant'];
@@ -45,6 +47,8 @@ export function PlantSimulator() {
   const [isDead, setIsDead] = useState(false);
   const [lightIntensity, setLightIntensity] = useState(0.7);
   const [airQuality, setAirQuality] = useState(0.8);
+  const [isRunning, setIsRunning] = useState(true);
+  const [timeSpeed, setTimeSpeed] = useState('1'); // hours per second
   
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
@@ -106,6 +110,16 @@ export function PlantSimulator() {
     if (isDead) return;
     setWaterLevel(prev => Math.min(10.0, prev + 2.5));
   };
+  
+  useEffect(() => {
+    if (!isRunning || isDead) return;
+
+    const interval = setInterval(() => {
+        advanceTime(parseFloat(timeSpeed));
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [isRunning, isDead, timeSpeed, advanceTime]);
 
   useEffect(() => {
     if (!mountRef.current) return;
@@ -120,6 +134,8 @@ export function PlantSimulator() {
     renderer.setSize(mountRef.current.clientWidth, mountRef.current.clientHeight);
     renderer.setPixelRatio(window.devicePixelRatio);
     renderer.shadowMap.enabled = true;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
     mountRef.current.appendChild(renderer.domElement);
     rendererRef.current = renderer;
 
@@ -129,6 +145,8 @@ export function PlantSimulator() {
     const directionalLight = new THREE.DirectionalLight(0xffffff, lightIntensity);
     directionalLight.position.set(5, 10, 7.5);
     directionalLight.castShadow = true;
+    directionalLight.shadow.mapSize.width = 2048;
+    directionalLight.shadow.mapSize.height = 2048;
     scene.add(directionalLight);
     directionalLightRef.current = directionalLight;
 
@@ -137,15 +155,16 @@ export function PlantSimulator() {
     masterGroupRef.current = masterGroup;
 
     const soilGeometry = new THREE.CylinderGeometry(1.15, 1.15, 0.2, 32);
-    const soilMaterial = new THREE.MeshStandardMaterial({ color: 0x5c4033 });
+    const soilMaterial = new THREE.MeshStandardMaterial({ color: 0x4a2e2a, roughness: 0.8, metalness: 0.1 });
     const soil = new THREE.Mesh(soilGeometry, soilMaterial);
     soil.position.y = 0.9;
     soil.receiveShadow = true;
 
     const potGeometry = new THREE.CylinderGeometry(1.2, 1, 2, 32);
-    const potMaterial = new THREE.MeshStandardMaterial({ color: "#A68A64" });
+    const potMaterial = new THREE.MeshStandardMaterial({ color: "#c2a284", roughness: 0.6, metalness: 0.2 });
     const pot = new THREE.Mesh(potGeometry, potMaterial);
     pot.receiveShadow = true;
+    pot.castShadow = true;
     pot.add(soil);
     masterGroup.add(pot);
 
@@ -154,7 +173,7 @@ export function PlantSimulator() {
     masterGroup.add(plantGroup);
     
     const stemGeometry = new THREE.CylinderGeometry(0.05, 0.1, 1, 8);
-    const stemMaterial = new THREE.MeshStandardMaterial({ color: "#386641" });
+    const stemMaterial = new THREE.MeshStandardMaterial({ color: "#386641", roughness: 0.7 });
     const stem = new THREE.Mesh(stemGeometry, stemMaterial);
     stem.castShadow = true;
     stemRef.current = stem;
@@ -162,7 +181,7 @@ export function PlantSimulator() {
     
     const leavesGroup = new THREE.Group();
     const leafGeometry = new THREE.BoxGeometry(0.6, 0.02, 0.4);
-    const leafMaterial = new THREE.MeshStandardMaterial({ color: "#386641", side: THREE.DoubleSide });
+    const leafMaterial = new THREE.MeshStandardMaterial({ color: "#386641", side: THREE.DoubleSide, roughness: 0.6, metalness: 0.05 });
     
     for (let i = 0; i < 10; i++) {
       const leaf = new THREE.Mesh(leafGeometry, leafMaterial);
@@ -183,8 +202,14 @@ export function PlantSimulator() {
     };
     const onMouseMove = (e: MouseEvent) => {
       if (isDraggingRef.current && masterGroupRef.current) {
-        const deltaMove = { x: e.clientX - previousMousePositionRef.current.x };
+        const deltaMove = { 
+            x: e.clientX - previousMousePositionRef.current.x,
+            y: e.clientY - previousMousePositionRef.current.y
+        };
         masterGroupRef.current.rotation.y += deltaMove.x * 0.005;
+        masterGroupRef.current.rotation.x += deltaMove.y * 0.005;
+        // Clamp vertical rotation
+        masterGroupRef.current.rotation.x = Math.max(-Math.PI / 4, Math.min(Math.PI / 4, masterGroupRef.current.rotation.x));
         previousMousePositionRef.current = { x: e.clientX, y: e.clientY };
       }
     };
@@ -226,8 +251,8 @@ export function PlantSimulator() {
     if (!stemRef.current || !leavesRef.current) return;
     
     const dead = isDead || growthStage === 'Dead';
-    const deadMaterial = new THREE.MeshStandardMaterial({ color: "#8B4513" });
-    const aliveMaterial = new THREE.MeshStandardMaterial({ color: "#386641" });
+    const deadMaterial = new THREE.MeshStandardMaterial({ color: "#8B4513", roughness: 0.9, metalness: 0 });
+    const aliveMaterial = new THREE.MeshStandardMaterial({ color: "#386641", roughness: 0.7 });
 
     (stemRef.current.material as THREE.MeshStandardMaterial) = dead ? deadMaterial : aliveMaterial;
     leavesRef.current.children.forEach(leaf => {
@@ -304,14 +329,26 @@ export function PlantSimulator() {
           </div>
 
         </CardContent>
-        <CardFooter className="grid grid-cols-1 gap-2">
+        <CardFooter className="flex-col space-y-2">
             <Button onClick={addWater} disabled={isDead} className="w-full">
               <Droplets className="mr-2 h-4 w-4" /> Add Water
             </Button>
-            <div className="grid grid-cols-3 gap-2">
-              <Button variant="outline" onClick={() => advanceTime(1)} disabled={isDead}>1 Hour</Button>
-              <Button variant="outline" onClick={() => advanceTime(6)} disabled={isDead}>6 Hours</Button>
-              <Button variant="outline" onClick={() => advanceTime(24)} disabled={isDead}>1 Day</Button>
+            <div className="grid grid-cols-2 gap-2 w-full">
+               <Button variant="outline" onClick={() => setIsRunning(!isRunning)} disabled={isDead}>
+                {isRunning ? <Pause className="mr-2 h-4 w-4" /> : <Play className="mr-2 h-4 w-4" />}
+                {isRunning ? 'Pause' : 'Play'}
+              </Button>
+              <Select value={timeSpeed} onValueChange={setTimeSpeed} disabled={isDead}>
+                <SelectTrigger className="w-full">
+                  <FastForward className="mr-2 h-4 w-4" />
+                  <SelectValue placeholder="Speed" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="1">1 hr/sec</SelectItem>
+                  <SelectItem value="6">6 hr/sec</SelectItem>
+                  <SelectItem value="24">1 day/sec</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
         </CardFooter>
       </Card>
