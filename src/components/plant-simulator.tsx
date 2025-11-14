@@ -4,14 +4,13 @@ import React, { useState, useEffect, useRef, useCallback, type FC } from 'react'
 import * as THREE from 'three';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Slider } from "@/components/ui/slider";
 import { Progress } from "@/components/ui/progress";
 import { Sun, Droplets, Wind, HeartPulse, Sprout, Play, Pause, FastForward } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 
-type GrowthStage = 'Seed' | 'Sprout' | 'Small Plant' | 'Mature Plant' | 'Dead';
+type GrowthStage = 'Seed' | 'Sprout' | 'Small Plant' | 'Mature Plant';
 const GROWTH_STAGES: GrowthStage[] = ['Seed', 'Sprout', 'Small Plant', 'Mature Plant'];
 
 type StatDisplayProps = {
@@ -42,9 +41,8 @@ export function PlantSimulator() {
   
   const [growthStage, setGrowthStage] = useState<GrowthStage>('Seed');
   const [waterLevel, setWaterLevel] = useState(5.0);
-  const [health, setHealth] = useState(80);
+  const [health, setHealth] = useState(100);
   const [growthProgress, setGrowthProgress] = useState(0);
-  const [isDead, setIsDead] = useState(false);
   const [lightIntensity, setLightIntensity] = useState(0.7);
   const [airQuality, setAirQuality] = useState(0.8);
   const [isRunning, setIsRunning] = useState(true);
@@ -61,27 +59,12 @@ export function PlantSimulator() {
   const previousMousePositionRef = useRef({ x: 0, y: 0 });
 
   const advanceTime = useCallback((hours: number) => {
-    if (isDead) return;
-
-    let newWaterLevel = waterLevel - (0.1 * hours);
-    newWaterLevel = Math.max(0, newWaterLevel);
+    let newWaterLevel = 5.0; // Always optimal
+    let newHealth = 100; // Always healthy
     
-    let healthChange = 0;
-    if (newWaterLevel < 2.0) healthChange -= (15 / 24) * hours;
-    else if (newWaterLevel > 8.0) healthChange -= (5 / 24) * hours;
-    else healthChange += (2 / 24) * hours;
-
-    if (lightIntensity < 0.3 || lightIntensity > 0.95) healthChange -= (10 / 24) * hours;
-    else if (lightIntensity >= 0.4 && lightIntensity <= 0.9) healthChange += (1 / 24) * hours;
-
-    if (airQuality < 0.5) healthChange -= (12 / 24) * hours;
-
-    const newHealth = Math.max(0, Math.min(100, health + healthChange));
-
     let growthAmount = 0;
-    if (newHealth > 20 && growthStage !== 'Mature Plant') {
+    if (growthStage !== 'Mature Plant') {
       let growthFactor = (newHealth / 100) * (lightIntensity) * (airQuality);
-      if (newWaterLevel < 2.0 || newWaterLevel > 8.0) growthFactor *= 0.5;
       growthAmount = growthFactor * hours * 1.5;
     }
     
@@ -98,28 +81,22 @@ export function PlantSimulator() {
         setGrowthProgress(0);
       }
     }
-    
-    if (newHealth <= 0 && !isDead) {
-      setIsDead(true);
-      setGrowthStage('Dead');
-    }
 
-  }, [isDead, waterLevel, health, growthProgress, lightIntensity, airQuality, growthStage]);
+  }, [growthProgress, lightIntensity, airQuality, growthStage]);
 
   const addWater = () => {
-    if (isDead) return;
     setWaterLevel(prev => Math.min(10.0, prev + 2.5));
   };
   
   useEffect(() => {
-    if (!isRunning || isDead) return;
+    if (!isRunning) return;
 
     const interval = setInterval(() => {
         advanceTime(parseFloat(timeSpeed));
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [isRunning, isDead, timeSpeed, advanceTime]);
+  }, [isRunning, timeSpeed, advanceTime]);
 
   useEffect(() => {
     if (!mountRef.current) return;
@@ -209,7 +186,7 @@ export function PlantSimulator() {
         masterGroupRef.current.rotation.y += deltaMove.x * 0.005;
         masterGroupRef.current.rotation.x += deltaMove.y * 0.005;
         // Clamp vertical rotation
-        masterGroupRef.current.rotation.x = Math.max(-Math.PI / 4, Math.min(Math.PI / 4, masterGroupRef.current.rotation.x));
+        masterGroupRef.current.rotation.x = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, masterGroupRef.current.rotation.x));
         previousMousePositionRef.current = { x: e.clientX, y: e.clientY };
       }
     };
@@ -250,19 +227,13 @@ export function PlantSimulator() {
     if (directionalLightRef.current) directionalLightRef.current.intensity = lightIntensity;
     if (!stemRef.current || !leavesRef.current) return;
     
-    const dead = isDead || growthStage === 'Dead';
     const deadMaterial = new THREE.MeshStandardMaterial({ color: "#8B4513", roughness: 0.9, metalness: 0 });
     const aliveMaterial = new THREE.MeshStandardMaterial({ color: "#386641", roughness: 0.7 });
 
-    (stemRef.current.material as THREE.MeshStandardMaterial) = dead ? deadMaterial : aliveMaterial;
+    (stemRef.current.material as THREE.MeshStandardMaterial) = aliveMaterial;
     leavesRef.current.children.forEach(leaf => {
-        (leaf as THREE.Mesh).material = dead ? deadMaterial : aliveMaterial;
+        (leaf as THREE.Mesh).material = aliveMaterial;
     });
-    
-    if(dead) {
-      if (stemRef.current.scale.y > 0.1) stemRef.current.scale.y *= 0.99;
-      return;
-    };
     
     let stemScaleY = 0.01;
     let visibleLeaves = 0;
@@ -288,7 +259,7 @@ export function PlantSimulator() {
     
     leavesRef.current.children.forEach((leaf, i) => { leaf.visible = i < visibleLeaves; });
 
-  }, [growthStage, growthProgress, lightIntensity, isDead]);
+  }, [growthStage, growthProgress, lightIntensity]);
 
 
   return (
@@ -300,7 +271,7 @@ export function PlantSimulator() {
           <CardDescription>An elegant simulation of botanical life.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="text-center font-bold text-lg text-primary/80">{isDead ? "The plant has withered" : `Stage: ${growthStage}`}</div>
+          <div className="text-center font-bold text-lg text-primary/80">{`Stage: ${growthStage}`}</div>
           
           <StatDisplay icon={HeartPulse} label="Health" value={health} unit="" progress={health} colorClass="[&>div]:bg-red-500" />
           <StatDisplay icon={Sprout} label="Growth Progress" value={growthProgress} unit="%" progress={growthProgress} colorClass="[&>div]:bg-primary" />
@@ -312,9 +283,8 @@ export function PlantSimulator() {
                 <Sun className="w-4 h-4 text-muted-foreground" />
                 <span className="font-medium">Light Intensity</span>
               </div>
-              <span className="text-muted-foreground">{(lightIntensity * 100).toFixed(0)}%</span>
+              <span className="text-muted-foreground">Optimal</span>
             </div>
-            <Slider value={[lightIntensity * 100]} onValueChange={([val]) => setLightIntensity(val / 100)} max={100} step={1} disabled={isDead} />
           </div>
 
           <div className="space-y-1">
@@ -323,22 +293,21 @@ export function PlantSimulator() {
                 <Wind className="w-4 h-4 text-muted-foreground" />
                 <span className="font-medium">Air Quality</span>
               </div>
-              <span className="text-muted-foreground">{(airQuality * 100).toFixed(0)}%</span>
+              <span className="text-muted-foreground">Optimal</span>
             </div>
-            <Slider value={[airQuality * 100]} onValueChange={([val]) => setAirQuality(val / 100)} max={100} step={1} disabled={isDead} />
           </div>
 
         </CardContent>
         <CardFooter className="flex-col space-y-2">
-            <Button onClick={addWater} disabled={isDead} className="w-full">
+            <Button onClick={addWater} className="w-full">
               <Droplets className="mr-2 h-4 w-4" /> Add Water
             </Button>
             <div className="grid grid-cols-2 gap-2 w-full">
-               <Button variant="outline" onClick={() => setIsRunning(!isRunning)} disabled={isDead}>
+               <Button variant="outline" onClick={() => setIsRunning(!isRunning)}>
                 {isRunning ? <Pause className="mr-2 h-4 w-4" /> : <Play className="mr-2 h-4 w-4" />}
                 {isRunning ? 'Pause' : 'Play'}
               </Button>
-              <Select value={timeSpeed} onValueChange={setTimeSpeed} disabled={isDead}>
+              <Select value={timeSpeed} onValueChange={setTimeSpeed}>
                 <SelectTrigger className="w-full">
                   <FastForward className="mr-2 h-4 w-4" />
                   <SelectValue placeholder="Speed" />
