@@ -6,7 +6,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import { Sun, Droplets, Wind, HeartPulse, Sprout, Play, Pause, FastForward } from 'lucide-react';
+import { HeartPulse, Sprout, Play, Pause, FastForward } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
@@ -41,7 +41,6 @@ export function PlantSimulator() {
   const mountRef = useRef<HTMLDivElement>(null);
   
   const [growthStage, setGrowthStage] = useState<GrowthStage>('Seed');
-  const [waterLevel, setWaterLevel] = useState(5.0);
   const [health, setHealth] = useState(100);
   const [growthProgress, setGrowthProgress] = useState(0);
   const [isRunning, setIsRunning] = useState(true);
@@ -51,17 +50,14 @@ export function PlantSimulator() {
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const stemRef = useRef<THREE.Mesh | null>(null);
   const leavesRef = useRef<THREE.Group | null>(null);
-  const directionalLightRef = useRef<THREE.DirectionalLight | null>(null);
 
   const advanceTime = useCallback((hours: number) => {
     // Keep plant healthy for continuous growth
     setHealth(100);
-    setWaterLevel(5.0);
     
     let growthAmount = 0;
     if (growthStage !== 'Mature Plant') {
-      const lightIntensity = directionalLightRef.current?.intensity || 0.7;
-      let growthFactor = (100 / 100) * lightIntensity * 0.9; // Optimal health and air
+      const growthFactor = 0.9;
       growthAmount = growthFactor * hours * 1.5;
     }
     
@@ -93,7 +89,7 @@ export function PlantSimulator() {
     if (!mountRef.current) return;
     
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xe0e0e0);
+    scene.background = new THREE.Color(0xd1d5db);
     
     const camera = new THREE.PerspectiveCamera(75, mountRef.current.clientWidth / mountRef.current.clientHeight, 0.1, 1000);
     camera.position.set(2, 4, 7);
@@ -104,7 +100,6 @@ export function PlantSimulator() {
     renderer.setPixelRatio(window.devicePixelRatio);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     mountRef.current.appendChild(renderer.domElement);
     rendererRef.current = renderer;
@@ -129,7 +124,6 @@ export function PlantSimulator() {
     directionalLight.shadow.bias = -0.001;
 
     scene.add(directionalLight);
-    directionalLightRef.current = directionalLight;
 
     const masterGroup = new THREE.Group();
     scene.add(masterGroup);
@@ -166,7 +160,7 @@ export function PlantSimulator() {
     leafShape.bezierCurveTo(0.4, 0.8, 0.1, 0.2, 0, 0);
     const leafGeometry = new THREE.ShapeGeometry(leafShape);
     leafGeometry.rotateX(Math.PI / 2);
-    const leafMaterial = new THREE.MeshStandardMaterial({ color: "#6b9080", side: THREE.DoubleSide, roughness: 0.7, metalness: 0.05 });
+    const leafMaterial = new THREE.MeshBasicMaterial({ color: "#458d32", side: THREE.DoubleSide });
     
     for (let i = 0; i < 10; i++) {
       const leaf = new THREE.Mesh(leafGeometry, leafMaterial);
@@ -215,7 +209,7 @@ export function PlantSimulator() {
 
     (stemRef.current.material as THREE.MeshStandardMaterial) = aliveMaterial;
     leavesRef.current.children.forEach(leaf => {
-        (leaf as THREE.Mesh).material = new THREE.MeshStandardMaterial({ color: "#6b9080", side: THREE.DoubleSide, roughness: 0.7, metalness: 0.05 });
+        (leaf as THREE.Mesh).material = new THREE.MeshBasicMaterial({ color: "#458d32", side: THREE.DoubleSide });
     });
     
     let stemScaleY = 0.01;
@@ -262,28 +256,7 @@ export function PlantSimulator() {
           
           <StatDisplay icon={HeartPulse} label="Health" value={health} unit="" progress={health} colorClass="[&>div]:bg-red-500" />
           <StatDisplay icon={Sprout} label="Growth Progress" value={growthProgress} unit="%" progress={growthProgress} colorClass="[&>div]:bg-primary" />
-          <StatDisplay icon={Droplets} label="Water Level" value={waterLevel} unit="/ 10" progress={waterLevel * 10} colorClass="[&>div]:bg-blue-500" />
-
-          <div className="space-y-1 pt-2">
-            <div className="flex justify-between items-center text-sm">
-              <div className="flex items-center gap-2">
-                <Sun className="w-4 h-4 text-muted-foreground" />
-                <span className="font-medium">Light Intensity</span>
-              </div>
-              <span className="text-muted-foreground">Optimal</span>
-            </div>
-          </div>
-
-          <div className="space-y-1">
-            <div className="flex justify-between items-center text-sm">
-              <div className="flex items-center gap-2">
-                <Wind className="w-4 h-4 text-muted-foreground" />
-                <span className="font-medium">Air Quality</span>
-              </div>
-              <span className="text-muted-foreground">Optimal</span>
-            </div>
-          </div>
-
+          
         </CardContent>
         <CardFooter className="flex-col space-y-2">
             <div className="grid grid-cols-2 gap-2 w-full">
