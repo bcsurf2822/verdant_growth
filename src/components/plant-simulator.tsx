@@ -160,7 +160,7 @@ export function PlantSimulator() {
     leafShape.bezierCurveTo(0.4, 0.8, 0.1, 0.2, 0, 0);
     const leafGeometry = new THREE.ShapeGeometry(leafShape);
     leafGeometry.rotateX(Math.PI / 2);
-    const leafMaterial = new THREE.MeshBasicMaterial({ color: "#458d32", side: THREE.DoubleSide });
+    const leafMaterial = new THREE.MeshStandardMaterial({ color: "#65a30d", side: THREE.DoubleSide });
     
     for (let i = 0; i < 10; i++) {
       const leaf = new THREE.Mesh(leafGeometry, leafMaterial);
@@ -204,13 +204,6 @@ export function PlantSimulator() {
 
   useEffect(() => {
     if (!stemRef.current || !leavesRef.current) return;
-    
-    const aliveMaterial = new THREE.MeshStandardMaterial({ color: "#4a7c59", roughness: 0.8, metalness: 0.05 });
-
-    (stemRef.current.material as THREE.MeshStandardMaterial) = aliveMaterial;
-    leavesRef.current.children.forEach(leaf => {
-        (leaf as THREE.Mesh).material = new THREE.MeshBasicMaterial({ color: "#458d32", side: THREE.DoubleSide });
-    });
     
     let stemScaleY = 0.01;
     let visibleLeaves = 0;
