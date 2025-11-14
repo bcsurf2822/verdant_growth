@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef, useCallback, type FC } from 'react';
 import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -43,35 +44,29 @@ export function PlantSimulator() {
   const [waterLevel, setWaterLevel] = useState(5.0);
   const [health, setHealth] = useState(100);
   const [growthProgress, setGrowthProgress] = useState(0);
-  const [lightIntensity, setLightIntensity] = useState(0.7);
-  const [airQuality, setAirQuality] = useState(0.8);
   const [isRunning, setIsRunning] = useState(true);
   const [timeSpeed, setTimeSpeed] = useState('1'); // hours per second
   
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
-  const masterGroupRef = useRef<THREE.Group | null>(null);
   const stemRef = useRef<THREE.Mesh | null>(null);
   const leavesRef = useRef<THREE.Group | null>(null);
   const directionalLightRef = useRef<THREE.DirectionalLight | null>(null);
 
-  const isDraggingRef = useRef(false);
-  const previousMousePositionRef = useRef({ x: 0, y: 0 });
-
   const advanceTime = useCallback((hours: number) => {
-    let newWaterLevel = 5.0; // Always optimal
-    let newHealth = 100; // Always healthy
+    // Keep plant healthy for continuous growth
+    setHealth(100);
+    setWaterLevel(5.0);
     
     let growthAmount = 0;
     if (growthStage !== 'Mature Plant') {
-      let growthFactor = (newHealth / 100) * (lightIntensity) * (airQuality);
+      const lightIntensity = directionalLightRef.current?.intensity || 0.7;
+      let growthFactor = (100 / 100) * lightIntensity * 0.9; // Optimal health and air
       growthAmount = growthFactor * hours * 1.5;
     }
     
     const newGrowthProgress = Math.min(100, growthProgress + growthAmount);
 
-    setWaterLevel(newWaterLevel);
-    setHealth(newHealth);
     setGrowthProgress(newGrowthProgress);
 
     if (newGrowthProgress >= 100) {
@@ -82,11 +77,7 @@ export function PlantSimulator() {
       }
     }
 
-  }, [growthProgress, lightIntensity, airQuality, growthStage]);
-
-  const addWater = () => {
-    setWaterLevel(prev => Math.min(10.0, prev + 2.5));
-  };
+  }, [growthProgress, growthStage]);
   
   useEffect(() => {
     if (!isRunning) return;
@@ -104,41 +95,53 @@ export function PlantSimulator() {
     const scene = new THREE.Scene();
     
     const camera = new THREE.PerspectiveCamera(75, mountRef.current.clientWidth / mountRef.current.clientHeight, 0.1, 1000);
-    camera.position.set(0, 3, 5);
+    camera.position.set(2, 4, 7);
     cameraRef.current = camera;
     
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setSize(mountRef.current.clientWidth, mountRef.current.clientHeight);
     renderer.setPixelRatio(window.devicePixelRatio);
     renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     mountRef.current.appendChild(renderer.domElement);
     rendererRef.current = renderer;
 
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.8);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.1;
+    controls.screenSpacePanning = false;
+    controls.minDistance = 2;
+    controls.maxDistance = 15;
+    controls.maxPolarAngle = Math.PI / 2;
+
+    const ambientLight = new THREE.AmbientLight(0xffffff, 1.2);
     scene.add(ambientLight);
     
-    const directionalLight = new THREE.DirectionalLight(0xffffff, lightIntensity);
+    const directionalLight = new THREE.DirectionalLight(0xffeedd, 1.5);
     directionalLight.position.set(5, 10, 7.5);
     directionalLight.castShadow = true;
     directionalLight.shadow.mapSize.width = 2048;
     directionalLight.shadow.mapSize.height = 2048;
+    directionalLight.shadow.camera.near = 0.5;
+    directionalLight.shadow.camera.far = 50;
+    directionalLight.shadow.bias = -0.001;
+
     scene.add(directionalLight);
     directionalLightRef.current = directionalLight;
 
     const masterGroup = new THREE.Group();
     scene.add(masterGroup);
-    masterGroupRef.current = masterGroup;
 
-    const soilGeometry = new THREE.CylinderGeometry(1.15, 1.15, 0.2, 32);
-    const soilMaterial = new THREE.MeshStandardMaterial({ color: 0x4a2e2a, roughness: 0.8, metalness: 0.1 });
+    const soilGeometry = new THREE.CylinderGeometry(1.45, 1.45, 0.3, 32);
+    const soilMaterial = new THREE.MeshStandardMaterial({ color: 0x5c3c2a, roughness: 0.9, metalness: 0.1 });
     const soil = new THREE.Mesh(soilGeometry, soilMaterial);
-    soil.position.y = 0.9;
+    soil.position.y = 0.95;
     soil.receiveShadow = true;
 
-    const potGeometry = new THREE.CylinderGeometry(1.2, 1, 2, 32);
-    const potMaterial = new THREE.MeshStandardMaterial({ color: "#c2a284", roughness: 0.6, metalness: 0.2 });
+    const potGeometry = new THREE.CylinderGeometry(1.5, 1.2, 2, 32);
+    const potMaterial = new THREE.MeshStandardMaterial({ color: "#d2a284", roughness: 0.8, metalness: 0.2 });
     const pot = new THREE.Mesh(potGeometry, potMaterial);
     pot.receiveShadow = true;
     pot.castShadow = true;
@@ -146,26 +149,32 @@ export function PlantSimulator() {
     masterGroup.add(pot);
 
     const plantGroup = new THREE.Group();
-    plantGroup.position.y = 1.0;
+    plantGroup.position.y = 1.1;
     masterGroup.add(plantGroup);
     
-    const stemGeometry = new THREE.CylinderGeometry(0.05, 0.1, 1, 8);
-    const stemMaterial = new THREE.MeshStandardMaterial({ color: "#386641", roughness: 0.7 });
+    const stemGeometry = new THREE.CylinderGeometry(0.08, 0.15, 1, 8);
+    const stemMaterial = new THREE.MeshStandardMaterial({ color: "#4a7c59", roughness: 0.8, metalness: 0.05 });
     const stem = new THREE.Mesh(stemGeometry, stemMaterial);
     stem.castShadow = true;
     stemRef.current = stem;
     plantGroup.add(stem);
     
     const leavesGroup = new THREE.Group();
-    const leafGeometry = new THREE.BoxGeometry(0.6, 0.02, 0.4);
-    const leafMaterial = new THREE.MeshStandardMaterial({ color: "#386641", side: THREE.DoubleSide, roughness: 0.6, metalness: 0.05 });
+    const leafShape = new THREE.Shape();
+    leafShape.moveTo(0, 0);
+    leafShape.bezierCurveTo(0.1, 0.2, 0.4, 0.8, 0.5, 1.5);
+    leafShape.bezierCurveTo(0.4, 0.8, 0.1, 0.2, 0, 0);
+    const leafGeometry = new THREE.ShapeGeometry(leafShape);
+    leafGeometry.rotateX(Math.PI / 2);
+    const leafMaterial = new THREE.MeshStandardMaterial({ color: "#6b9080", side: THREE.DoubleSide, roughness: 0.7, metalness: 0.05 });
     
     for (let i = 0; i < 10; i++) {
       const leaf = new THREE.Mesh(leafGeometry, leafMaterial);
       leaf.position.y = 0.2 + i * 0.3;
-      leaf.position.x = (i % 2 === 0 ? 1 : -1) * 0.25;
-      leaf.rotation.y = Math.random() * Math.PI;
-      leaf.rotation.z = (i % 2 === 0 ? 1 : -1) * 0.3;
+      leaf.scale.set(1.2, 1.2, 1.2);
+      leaf.position.x = (i % 2 === 0 ? 1 : -1) * 0.1;
+      leaf.rotation.y = Math.random() * Math.PI / 4 + (i % 2 === 0 ? -1: 1) * Math.PI/2;
+      leaf.rotation.z = (i % 2 === 0 ? 1 : -1) * 0.4 + (Math.random() - 0.5) * 0.2;
       leaf.castShadow = true;
       leaf.visible = false;
       leavesGroup.add(leaf);
@@ -173,29 +182,6 @@ export function PlantSimulator() {
     leavesRef.current = leavesGroup;
     plantGroup.add(leavesGroup);
     
-    const onMouseDown = (e: MouseEvent) => {
-      isDraggingRef.current = true;
-      previousMousePositionRef.current = { x: e.clientX, y: e.clientY };
-    };
-    const onMouseMove = (e: MouseEvent) => {
-      if (isDraggingRef.current && masterGroupRef.current) {
-        const deltaMove = { 
-            x: e.clientX - previousMousePositionRef.current.x,
-            y: e.clientY - previousMousePositionRef.current.y
-        };
-        masterGroupRef.current.rotation.y += deltaMove.x * 0.005;
-        masterGroupRef.current.rotation.x += deltaMove.y * 0.005;
-        // Clamp vertical rotation
-        masterGroupRef.current.rotation.x = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, masterGroupRef.current.rotation.x));
-        previousMousePositionRef.current = { x: e.clientX, y: e.clientY };
-      }
-    };
-    const onMouseUp = () => { isDraggingRef.current = false; };
-    
-    renderer.domElement.addEventListener('mousedown', onMouseDown);
-    renderer.domElement.addEventListener('mousemove', onMouseMove);
-    window.addEventListener('mouseup', onMouseUp);
-
     const handleResize = () => {
         if(mountRef.current && rendererRef.current && cameraRef.current) {
             cameraRef.current.aspect = mountRef.current.clientWidth / mountRef.current.clientHeight;
@@ -207,6 +193,7 @@ export function PlantSimulator() {
     
     const animate = () => {
       requestAnimationFrame(animate);
+      controls.update();
       if(rendererRef.current && cameraRef.current) {
         rendererRef.current.render(scene, cameraRef.current);
       }
@@ -215,24 +202,20 @@ export function PlantSimulator() {
 
     return () => {
       window.removeEventListener('resize', handleResize);
-      window.removeEventListener('mouseup', onMouseUp);
-      renderer.domElement.removeEventListener('mousedown', onMouseDown);
-      renderer.domElement.removeEventListener('mousemove', onMouseMove);
+      controls.dispose();
       mountRef.current?.removeChild(renderer.domElement);
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
-    if (directionalLightRef.current) directionalLightRef.current.intensity = lightIntensity;
     if (!stemRef.current || !leavesRef.current) return;
     
-    const deadMaterial = new THREE.MeshStandardMaterial({ color: "#8B4513", roughness: 0.9, metalness: 0 });
-    const aliveMaterial = new THREE.MeshStandardMaterial({ color: "#386641", roughness: 0.7 });
+    const aliveMaterial = new THREE.MeshStandardMaterial({ color: "#4a7c59", roughness: 0.8, metalness: 0.05 });
 
     (stemRef.current.material as THREE.MeshStandardMaterial) = aliveMaterial;
     leavesRef.current.children.forEach(leaf => {
-        (leaf as THREE.Mesh).material = aliveMaterial;
+        (leaf as THREE.Mesh).material = new THREE.MeshStandardMaterial({ color: "#6b9080", side: THREE.DoubleSide, roughness: 0.7, metalness: 0.05 });
     });
     
     let stemScaleY = 0.01;
@@ -257,9 +240,13 @@ export function PlantSimulator() {
     stemRef.current.scale.y = stemScaleY;
     stemRef.current.position.y = stemScaleY / 2;
     
-    leavesRef.current.children.forEach((leaf, i) => { leaf.visible = i < visibleLeaves; });
+    leavesRef.current.children.forEach((leaf, i) => { 
+        leaf.visible = i < visibleLeaves; 
+        const leafScale = 0.5 + (i / 10) * 1.5;
+        leaf.scale.set(leafScale, leafScale, leafScale);
+    });
 
-  }, [growthStage, growthProgress, lightIntensity]);
+  }, [growthStage, growthProgress]);
 
 
   return (
@@ -299,9 +286,6 @@ export function PlantSimulator() {
 
         </CardContent>
         <CardFooter className="flex-col space-y-2">
-            <Button onClick={addWater} className="w-full">
-              <Droplets className="mr-2 h-4 w-4" /> Add Water
-            </Button>
             <div className="grid grid-cols-2 gap-2 w-full">
                <Button variant="outline" onClick={() => setIsRunning(!isRunning)}>
                 {isRunning ? <Pause className="mr-2 h-4 w-4" /> : <Play className="mr-2 h-4 w-4" />}
